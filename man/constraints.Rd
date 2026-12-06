@@ -378,9 +378,21 @@ The \code{edges_rem} constraint adds a term counting the number of edges removed
 adjacency graph. Values of \code{strength} should
 generally be small, given that the underlying values are counts.
 
-The \code{log_st} constraint constraint adds a term counting the log number of spanning
-trees. This is only usable with \code{redist_flip()}, as other algorithms
-implicitly use this via the \code{compactness} parameter.
+The \code{log_st} constraint adds a term based on the log number of spanning
+trees of each region. In \code{\link[=redist_smc]{redist_smc()}} and \code{\link[=redist_mergesplit]{redist_mergesplit()}} the term
+for a region is minus its log number of spanning trees, counted
+hierarchically with respect to the sampler's \code{counties} (the same count the
+\code{compactness} parameter uses). The sign is flipped so that, as with the
+other constraints, a positive \code{strength} favors the desirable property:
+compact regions, which have more spanning trees. There \code{admin} must be
+\code{NULL}, which uses the sampler's \code{counties}, or describe the same units as
+\code{counties}. Applied to every region at every step, a \code{strength} of \code{s}
+gives the same target as raising \code{compactness} by \code{s}, so the constraint is
+mainly useful with \code{only_nregions}, \code{only_nseats}, or \code{thresh}, for example
+to add compactness only to districts.
+In \code{\link[=redist_flip]{redist_flip()}} the term is the log number of spanning trees itself,
+without the sign flip, counted hierarchically with respect to \code{admin} (or
+over the whole region when \code{admin} is \code{NULL}).
 
 The \code{polsby} constraint adds a term encouraging compactness as defined by the
 Polsby Popper metric. Values of \code{strength} may be of moderate size.

@@ -86,6 +86,8 @@ compute_log_target_density <- function(
     constraints <- validate_constraints(
         map = map, constraints = rlang::enquo(constraints), compactness = compactness
     )
+    # log_st is computed with respect to the sampler's counties
+    constraints <- match_log_st_admin_to_counties(constraints, counties, adj_list)
 
     unnormalized_log_density <- compute_log_unnormalized_target_density_components(
         adj_list,
@@ -201,6 +203,8 @@ compute_log_target_density_by_region <- function(
     constraints <- validate_constraints(
         map = map, constraints = rlang::enquo(constraints), compactness = compactness
     )
+    # log_st is computed with respect to the sampler's counties
+    constraints <- match_log_st_admin_to_counties(constraints, counties, adj_list)
 
     unnormalized_log_region_densities <- compute_log_unnormalized_target_density_components(
         adj_list,
@@ -307,6 +311,8 @@ compute_log_optimal_weights <- function(
     constraints <- validate_constraints(
         map = map, constraints = rlang::enquo(constraints), compactness = compactness
     )
+    # log_st is computed with respect to the sampler's counties
+    constraints <- match_log_st_admin_to_counties(constraints, counties, adj_list)
 
     unnormalized_log_density <- compute_plans_log_optimal_weights(
         adj_list,

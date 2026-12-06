@@ -187,6 +187,9 @@ redist_mergesplit <- function(
     seats_range <- map_params$seats_range
     districting_scheme <- map_params$districting_scheme
 
+    # log_st is computed with respect to the sampler's counties
+    constraints <- match_log_st_admin_to_counties(constraints, counties, adj_list)
+
     thin <- as.integer(thin)
     chains <- as.integer(chains)
 

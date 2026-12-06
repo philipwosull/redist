@@ -129,9 +129,9 @@ validate_constraints <- function(map, constraints, compactness = 1L) {
             map
         ))
     }
-    if (any(c("log_st", "fry_hold") %in% names(constraints))) {
+    if ("fry_hold" %in% names(constraints)) {
         cli::cli_warn(c(
-      "{.var fry_hold} or {.var log_st} constraint found in
+      "{.var fry_hold} constraint found in
            {.arg constraints} and will be ignored.",
       ">" = "Adjust using {.arg compactness} instead."
     ))
@@ -143,6 +143,76 @@ validate_constraints <- function(map, constraints, compactness = 1L) {
     )
     }
     constraints <- as.list(constraints) # drop data attribute
+
+    constraints
+}
+
+
+#' Gives every `log_st` constraint the sampler's counties as its admin units
+#'
+#' In SMC and merge-split the log spanning tree constraint is computed
+#' hierarchically with respect to the same counties the sampler uses, so its
+#' admin units must be exactly those counties. A constraint made with
+#' `admin = NULL` takes the sampler's counties. One made with an explicit
+#' `admin` is checked against them and the call aborts if they differ.
+#'
+#' `get_map_parameters()` splits each noncontiguous county into one county per
+#' connected piece, so the explicit `admin` is split the same way before the
+#' comparison. Otherwise passing the same column as `counties` would be
+#' rejected whenever a county is noncontiguous.
+#'
+#' Constraints without a `log_st` entry are returned unchanged.
+#'
+#' @param constraints The constraint list returned by `validate_constraints()`.
+#' @param counties The county labels returned by `get_map_parameters()`.
+#' @param adj_list The 0-indexed adjacency list returned by
+#'   `get_map_parameters()`.
+#'
+#' @returns `constraints`, with each `log_st` entry's `admin` set to `counties`.
+#' @noRd
+match_log_st_admin_to_counties <- function(constraints, counties, adj_list) {
+    if (is.null(constraints$log_st)) {
+        return(constraints)
+    }
+
+    counties_partition <- vctrs::vec_group_id(counties)
+
+    for (i in seq_along(constraints$log_st)) {
+        constr_inst <- constraints$log_st[[i]]
+
+        # A constraint without the flag (made before it existed) is checked
+        # rather than silently given the counties
+        if (!isFALSE(constr_inst$admin_supplied)) {
+            admin <- constr_inst$admin
+            if (length(admin) != length(counties)) {
+                cli::cli_abort(c(
+                    "The {.arg admin} of {.var log_st} constraint {i} has
+                     {length(admin)} entr{?y/ies} but the map has
+                     {length(counties)} unit{?s}."
+                ))
+            }
+
+            # Split each admin unit into its connected pieces, the same
+            # partition get_map_parameters() gives counties
+            admin_group <- vctrs::vec_group_id(admin)
+            admin_component <- contiguity(adj_list, admin_group)
+            admin_partition <- vctrs::vec_group_id(
+                data.frame(group = admin_group, component = admin_component)
+            )
+
+            if (any(admin_partition != counties_partition)) {
+                cli::cli_abort(c(
+                    "The {.arg admin} units of {.var log_st} constraint {i} differ
+                     from {.arg counties}.",
+                    "i" = "In SMC and merge-split, {.var log_st} uses the sampler's
+                     counties. Leave {.arg admin} as {.code NULL} to use them."
+                ))
+            }
+        }
+
+        constr_inst$admin <- as.integer(counties)
+        constraints$log_st[[i]] <- constr_inst
+    }
 
     constraints
 }

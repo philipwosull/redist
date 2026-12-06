@@ -386,9 +386,21 @@ validate_population_vector <- function(V, pop_vector) {
 #' adjacency graph. Values of `strength` should
 #' generally be small, given that the underlying values are counts.
 #'
-#' The `log_st` constraint constraint adds a term counting the log number of spanning
-#' trees. This is only usable with `redist_flip()`, as other algorithms
-#' implicitly use this via the `compactness` parameter.
+#' The `log_st` constraint adds a term based on the log number of spanning
+#' trees of each region. In [redist_smc()] and [redist_mergesplit()] the term
+#' for a region is minus its log number of spanning trees, counted
+#' hierarchically with respect to the sampler's `counties` (the same count the
+#' `compactness` parameter uses). The sign is flipped so that, as with the
+#' other constraints, a positive `strength` favors the desirable property:
+#' compact regions, which have more spanning trees. There `admin` must be
+#' `NULL`, which uses the sampler's `counties`, or describe the same units as
+#' `counties`. Applied to every region at every step, a `strength` of `s`
+#' gives the same target as raising `compactness` by `s`, so the constraint is
+#' mainly useful with `only_nregions`, `only_nseats`, or `thresh`, for example
+#' to add compactness only to districts.
+#' In [redist_flip()] the term is the log number of spanning trees itself,
+#' without the sign flip, counted hierarchically with respect to `admin` (or
+#' over the whole region when `admin` is `NULL`).
 #'
 #' The `polsby` constraint adds a term encouraging compactness as defined by the
 #' Polsby Popper metric. Values of `strength` may be of moderate size.
@@ -998,6 +1010,10 @@ add_constr_log_st <- function(
     data <- attr(constr, "data")
 
     admin <- eval_constr_arg(rlang::enquo(admin), "admin", data)
+    # redist_smc() and redist_mergesplit() replace a NULL admin with their own
+    # counties, so record whether it was supplied. redist_flip() ignores the
+    # flag and reads the all-ones vector as no admin units.
+    admin_supplied <- !is.null(admin)
     if (is.null(admin)) {
         admin <- rep(1, nrow(data))
     }
@@ -1009,7 +1025,8 @@ add_constr_log_st <- function(
 
     new_constr <- c(new_constr,
                     list(
-                        admin = admin
+                        admin = admin,
+                        admin_supplied = admin_supplied
                     ))
 
     add_to_constr(constr, "log_st", new_constr)

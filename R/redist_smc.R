@@ -355,6 +355,9 @@ redist_smc <- function(
     seats_range <- map_params$seats_range
     districting_scheme <- map_params$districting_scheme
 
+    # log_st is computed with respect to the sampler's counties
+    constraints <- match_log_st_admin_to_counties(constraints, counties, adj_list)
+
     # check that the seat sizes are a range
     if (!setequal(seats_range, seq.int(from = min(seats_range), to = max(seats_range)))) {
         cli::cli_abort(
