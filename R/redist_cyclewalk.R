@@ -243,6 +243,9 @@ redist_cyclewalk <- function(
     }
 
     constraints <- as.list(constraints)
+    # log_st is only supported in SMC and merge-split, so drop it as the
+    # warning above says
+    constraints$log_st <- NULL
 
     # Handle edge weights
     # If edge_weights is a single number and counties provided, use as intra-county weight

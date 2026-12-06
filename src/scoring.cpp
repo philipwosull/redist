@@ -626,6 +626,47 @@ double PolsbyConstraint::compute_raw_merged_region_constraint_score(
 }
 
 
+LogSpanningTreeConstraint::LogSpanningTreeConstraint(Rcpp::List const &constr_inst,
+                                                     MapParams const &map_params)
+    : RegionConstraint(constr_inst, map_params.ndists, map_params.total_seats),
+      whole_map_log_tau(map_params.map_log_taus.whole_map),
+      graph_laplacian(map_params, /*allocate=*/true) {
+    // tau is only ever computed with respect to map_params.counties, and R
+    // (match_log_st_admin_to_counties) sets admin to exactly those counties,
+    // so anything else means that check was skipped
+    std::vector<int> const admin = Rcpp::as<std::vector<int>>(constr_inst["admin"]);
+    bool matches = static_cast<int>(admin.size()) == map_params.V;
+    for (int v = 0; matches && v < map_params.V; ++v) {
+        matches = admin[v] == static_cast<int>(map_params.counties[v]);
+    }
+    if (!matches) {
+        throw std::invalid_argument(
+            "log_st constraint: the admin units must be exactly the sampler's counties.");
+    }
+}
+
+double LogSpanningTreeConstraint::compute_raw_region_constraint_score(
+    int const num_regions, PlanVector const &region_ids, RegionSizes const &region_sizes,
+    IntPlanAttribute const &region_pops, int region_id) const {
+    // a one region plan is the whole map, whose log tau MapParams precomputes
+    // (SMC reads the same value for the blank map)
+    if (num_regions == 1) return -whole_map_log_tau;
+    // minus log tau: see the class comment in scoring.h
+    return -graph_laplacian.log_region_spanning_trees(region_ids, region_id);
+}
+// log constraint for region made by merging region 1 and 2
+double LogSpanningTreeConstraint::compute_raw_merged_region_constraint_score(
+    int const num_regions, PlanVector const &region_ids, RegionSizes const &region_sizes,
+    IntPlanAttribute const &region_pops, int const region1_id, int const region2_id) const {
+    // merging the only two regions gives the whole map, the same shortcut the
+    // compactness term takes in the optimal weights
+    if (num_regions == 2) return -whole_map_log_tau;
+    // minus log tau: see the class comment in scoring.h
+    return -graph_laplacian.log_merged_region_spanning_trees(region_ids, region1_id,
+                                                             region2_id);
+}
+
+
 double RegionSizeConstraint::compute_raw_region_constraint_score(
     int const num_regions, PlanVector const &region_ids, RegionSizes const &region_sizes,
     IntPlanAttribute const &region_pops, int region_id) const {
@@ -1162,11 +1203,10 @@ ScoringFunction::ScoringFunction(MapParams const &map_params, Rcpp::List const &
     
     if (constraints.containsElementNamed("log_st")) {
         Rcpp::List constr = constraints["log_st"];
-        throw std::runtime_error("Log Spanning tree constraint not supported right now!\n");
         for (int i = 0; i < constr.size(); i++) {
             Rcpp::List constr_inst = constr[i];
-            // region_constraint_ptrs.emplace_back(std::make_unique<PolsbyConstraint>(
-            //     constr_inst, map_params));
+            region_constraint_ptrs.emplace_back(std::make_unique<LogSpanningTreeConstraint>(
+                constr_inst, map_params));
         }
     }
 

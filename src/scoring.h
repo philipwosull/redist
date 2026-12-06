@@ -9,6 +9,7 @@
 
 #include "map_calc.h"
 #include "advanced_types.h"
+#include "graph_laplacian.h" // GraphLaplacian
 
 
 class Plan;
@@ -502,6 +503,47 @@ class PolsbyConstraint : public RegionConstraint {
         to(Rcpp::as<std::vector<int>>(constr_inst["to"])), 
         area(Rcpp::as<std::vector<double>>(constr_inst["area"])),
           perimeter(Rcpp::as<std::vector<double>>(constr_inst["perimeter"])) {}
+
+    double compute_raw_region_constraint_score(int const num_regions,
+                                               PlanVector const &region_ids,
+                                               RegionSizes const &region_sizes,
+                                               IntPlanAttribute const &region_pops,
+                                               int region_id) const override;
+    // log constraint for region made by merging region 1 and 2
+    double compute_raw_merged_region_constraint_score(int const num_regions,
+                                                      PlanVector const &region_ids,
+                                                      RegionSizes const &region_sizes,
+                                                      IntPlanAttribute const &region_pops,
+                                                      int const region1_id,
+                                                      int const region2_id) const override;
+};
+
+// Log spanning tree constraint. The raw score of a region is MINUS its log
+// number of spanning trees, counted hierarchically with respect to the
+// sampler's counties when counties are in use: the same tau the compactness
+// parameter uses, computed by GraphLaplacian.
+//
+// Why minus: the target is exp(-J), and every other constraint uses a positive
+// strength to favor the desirable property. Compact regions have more spanning
+// trees, so with raw = -log tau a positive strength favors compactness. Each
+// scored region's target picks up a factor tau^strength, the same as raising
+// compactness by strength. (redist_flip's log_st uses +log tau and does not
+// use this class.)
+//
+// The admin units must be exactly map_params.counties.
+// match_log_st_admin_to_counties() on the R side guarantees this, and the
+// constructor checks it.
+//
+// graph_laplacian is scratch space changed inside the const score methods.
+// That is safe because each thread owns its own ScoringFunction, and so its
+// own instance of this constraint.
+class LogSpanningTreeConstraint : public RegionConstraint {
+  private:
+    double const whole_map_log_tau; // log tau of the whole map, precomputed in MapParams
+    mutable GraphLaplacian graph_laplacian;
+
+  public:
+    LogSpanningTreeConstraint(Rcpp::List const &constr_inst, MapParams const &map_params);
 
     double compute_raw_region_constraint_score(int const num_regions,
                                                PlanVector const &region_ids,
